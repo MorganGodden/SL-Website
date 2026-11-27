@@ -62,7 +62,7 @@ export const SEASONS: readonly SeasonDefinition[] = [
       // Must match season.first-day and hours.open in the plugin's config.yml.
       startsAt: '2026-11-28T18:00:00Z',
       lastDay: '2026-12-19',
-      hours: { open: '18:00', close: '00:00', timeZone: 'Europe/London', label: 'UK time' }
+      hours: { open: '18:00', close: '23:00', timeZone: 'Europe/London', label: 'UK time' }
     }
   },
   {
