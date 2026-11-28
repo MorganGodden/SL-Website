@@ -58,11 +58,11 @@ export const SEASONS: readonly SeasonDefinition[] = [
     dataSource: 'live',
     features: { leaderboard: true, plots: true },
     schedule: {
-      // Saturday 28 November 2026, 18:00 UK time (GMT, so UTC, in November).
+      // Saturday 28 November 2026, 19:00 UK time (GMT, so UTC, in November).
       // Must match season.first-day and hours.open in the plugin's config.yml.
-      startsAt: '2026-11-28T18:00:00Z',
+      startsAt: '2026-11-28T19:00:00Z',
       lastDay: '2026-12-12',
-      hours: { open: '18:00', close: '23:00', timeZone: 'Europe/London', label: 'UK time' }
+      hours: { open: '19:00', close: '23:00', timeZone: 'Europe/London', label: 'UK time' }
     }
   },
   {
