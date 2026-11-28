@@ -61,7 +61,7 @@ export const SEASONS: readonly SeasonDefinition[] = [
       // Saturday 28 November 2026, 18:00 UK time (GMT, so UTC, in November).
       // Must match season.first-day and hours.open in the plugin's config.yml.
       startsAt: '2026-11-28T18:00:00Z',
-      lastDay: '2026-12-19',
+      lastDay: '2026-12-12',
       hours: { open: '18:00', close: '23:00', timeZone: 'Europe/London', label: 'UK time' }
     }
   },

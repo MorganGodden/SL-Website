@@ -22,7 +22,7 @@ describe('season 1 countdown card', () => {
     const wrapper = await mountBeforeTheSeason('mc.example.org')
     const text = wrapper.text()
     expect(text).toContain('Starts in')
-    expect(text).toMatch(/Last day \D*19\D/)
+    expect(text).toMatch(/Last day \D*12\D/)
     expect(text).toContain('mc.example.org')
     expect(wrapper.find('button').text()).toBe('Copy')
     expect(wrapper.find('router-link-stub[to="/s1/modpack"]').exists()).toBe(true)
