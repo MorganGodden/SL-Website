@@ -31,6 +31,13 @@ const props = defineProps<{
   plotted?: string[]
   /** The scores could not be fetched: said instead of "No scores yet". */
   failed?: boolean
+  /**
+   * The panel is the page rather than a pane over a board: it stays open and
+   * drops the fold button, because there is nothing behind it to uncover.
+   */
+  pinned?: boolean
+  /** A line under the header saying why, when something is missing from the page. */
+  notice?: string
 }>()
 
 const emit = defineEmits<{ select: [entry: LeaderboardEntry] }>()
@@ -41,6 +48,13 @@ const emit = defineEmits<{ select: [entry: LeaderboardEntry] }>()
  * panel covering the part they are dragging it towards.
  */
 const expanded = defineModel<boolean>('expanded', { default: true })
+
+/**
+ * Whether the list is showing. Pinned it always is, without writing that back
+ * to the model: the page owns `expanded`, and a panel that cannot fold has no
+ * business reporting a state the page never asked it to take.
+ */
+const open = computed(() => props.pinned || expanded.value)
 
 const search = ref('')
 const seasons = SEASONS
@@ -94,7 +108,7 @@ function progress(entry: LeaderboardEntry): string {
     <section
       aria-labelledby="leaderboard-title"
       class="glass pointer-events-auto w-full max-w-2xl overflow-hidden rounded-2xl"
-      :class="{ 'glass--centred': expanded }"
+      :class="{ 'glass--centred': open }"
     >
       <!-- Island: always visible, and the whole of the collapsed state -->
       <div class="flex items-center gap-3 px-3 py-2">
@@ -122,7 +136,7 @@ function progress(entry: LeaderboardEntry): string {
 
         <!-- Who is winning, for when the list itself is folded away -->
         <Transition name="fade">
-          <p v-if="!expanded && leader" class="flex min-w-0 items-center gap-1.5 text-sm">
+          <p v-if="!open && leader" class="flex min-w-0 items-center gap-1.5 text-sm">
             <span aria-hidden="true">{{ getMedalEmoji(1) }}</span>
             <span class="truncate font-semibold text-slate-900">{{ leader.playerName }}</span>
             <span class="tabular-nums text-slate-600">{{ leader.score.toLocaleString() }}</span>
@@ -132,21 +146,43 @@ function progress(entry: LeaderboardEntry): string {
         <div class="ml-auto flex items-center gap-1">
           <slot name="status" />
           <button
+            v-if="!pinned"
             type="button"
             class="rounded-full p-1.5 text-slate-700 transition-colors hover:bg-white/60 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-            :aria-label="expanded ? 'Hide leaderboard' : 'Show leaderboard'"
-            :aria-expanded="expanded"
+            :aria-label="open ? 'Hide leaderboard' : 'Show leaderboard'"
+            :aria-expanded="open"
             aria-controls="leaderboard-panel"
-            @click="expanded = !expanded"
+            @click="expanded = !open"
           >
-            <i :class="expanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true" />
+            <i :class="open ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true" />
           </button>
         </div>
       </div>
 
+      <!--
+        Why something is missing, when it is. Under the header rather than in
+        it: the header is one flex row of title, leader and controls, and a
+        sentence does not belong in that row at any width.
+      -->
+      <p
+        v-if="notice"
+        class="flex items-start gap-1.5 px-3 pb-2 text-[11px] leading-snug text-slate-600"
+      >
+        <!--
+          The icon is centred in a box the height of one line of the text
+          beside it, rather than nudged down by a hand-picked margin: an icon
+          font sets its own line-height, so a margin tuned to it is wrong again
+          the moment the font or the text size changes.
+        -->
+        <span class="flex h-[1.375em] shrink-0 items-center" aria-hidden="true">
+          <i class="pi pi-exclamation-triangle text-[10px] text-amber-600" />
+        </span>
+        <span>{{ notice }}</span>
+      </p>
+
       <!-- The list itself -->
       <Transition name="panel">
-        <div v-if="expanded" id="leaderboard-panel" class="overflow-hidden border-t border-white/50">
+        <div v-if="open" id="leaderboard-panel" class="overflow-hidden border-t border-white/50">
           <div class="px-3 pb-3 pt-2">
             <label class="sr-only" for="leaderboard-search">Search player</label>
             <div class="relative">

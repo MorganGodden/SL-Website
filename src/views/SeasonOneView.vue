@@ -7,6 +7,7 @@ import { getLeaderboard } from '@/data/leaderboardService'
 import LiveStatus from '@/components/season1/liveStatus.vue'
 import type { LeaderboardEntry } from '@/common/interfaces'
 import type { BoardStatus } from '@/plots/plotBoard'
+import { webglAvailable } from '@/plots/webglSupport'
 
 /**
  * Season 1: the plot visualisation is the page, with the leaderboard floating
@@ -16,6 +17,22 @@ import type { BoardStatus } from '@/plots/plotBoard'
 
 /** How often the scores are fetched again, in milliseconds. */
 const SCORES_REFRESH_MS = 30_000
+
+/**
+ * Whether the board can be drawn at all, asked once before anything three.js
+ * touches is mounted. A browser that will not give out a WebGL context - one
+ * hardened for privacy, usually - gets the leaderboard as the page instead of
+ * a thrown renderer constructor and an empty canvas.
+ *
+ * Not reactive: a context refused at load is refused for this visit, and a
+ * board that appeared halfway through would be stranger than one that never
+ * did.
+ */
+const boardAvailable = webglAvailable()
+
+/** Said in the panel when there is no board, in place of it. */
+const NO_BOARD_NOTICE =
+  'The 3D plot board needs WebGL, which this browser will not start. The scores are all here.'
 
 /** Only fetched when someone opens a log, and the icon tables with it. */
 const CollectionSheet = defineAsyncComponent(() => import('@/components/season1/collectionSheet.vue'))
@@ -55,7 +72,12 @@ const router = useRouter()
  * show for a second or two. It is dropped the moment anything else takes the
  * stage: by then the link has been overtaken.
  */
-let pendingLink = typeof route.query.plot === 'string' ? route.query.plot : null
+/*
+ * Left alone when there is no board: the link is not ours to honour and not
+ * ours to clear either, so it survives being opened somewhere that can draw it.
+ */
+let pendingLink =
+  boardAvailable && typeof route.query.plot === 'string' ? route.query.plot : null
 
 watch(plotted, () => {
   if (pendingLink && scene.value?.focusPlayer(pendingLink)) pendingLink = null
@@ -125,7 +147,19 @@ onBeforeUnmount(() => clearInterval(scoresTimer))
       the panel is a sheet of glass, and glass reads as glass when what is
       behind it is softened rather than merely dimmed.
     -->
-    <div class="board" :class="{ 'board--behind-glass': leaderboardExpanded || logOf }">
+    <!--
+      No board to stand on, so the page stands on the grass instead, as the
+      gate and SL-0 do. Fixed rather than in flow: the panel over it is fixed
+      too, and a backdrop that scrolled out from under it would read as the
+      page coming apart.
+    -->
+    <div v-if="!boardAvailable" class="grass fixed inset-0" aria-hidden="true" />
+
+    <div
+      v-if="boardAvailable"
+      class="board"
+      :class="{ 'board--behind-glass': leaderboardExpanded || logOf }"
+    >
       <PlotScene
         ref="scene"
         :rows="rows"
@@ -145,11 +179,13 @@ onBeforeUnmount(() => clearInterval(scoresTimer))
       :rows="rows"
       :loading="loading"
       :failed="scoresFailed"
-      :plotted="plotted"
+      :plotted="boardAvailable ? plotted : undefined"
+      :pinned="!boardAvailable"
+      :notice="boardAvailable ? undefined : NO_BOARD_NOTICE"
       @select="scene?.focusPlayer($event.playerUuid)"
     >
       <template #status>
-        <LiveStatus :status="boardStatus" />
+        <LiveStatus v-if="boardAvailable" :status="boardStatus" />
       </template>
     </LeaderboardOverlay>
 

@@ -57,3 +57,33 @@ describe('leaderboard overlay', () => {
     )
   })
 })
+
+describe('leaderboard overlay pinned', () => {
+  it('stays open and drops the fold button when it is the page', async () => {
+    // `expanded` false and pinned true: pinned wins, and the page keeps
+    // ownership of the model rather than having `true` written back into it.
+    const wrapper = await mountOverlay({ rows: ROWS, pinned: true, expanded: false })
+
+    expect(wrapper.find('#leaderboard-panel').exists()).toBe(true)
+    expect(wrapper.find('button[aria-controls="leaderboard-panel"]').exists()).toBe(false)
+  })
+
+  it('keeps the fold button when it is not pinned', async () => {
+    const wrapper = await mountOverlay({ rows: ROWS })
+
+    expect(wrapper.find('button[aria-controls="leaderboard-panel"]').exists()).toBe(true)
+  })
+
+  it('shows a notice when given one', async () => {
+    const wrapper = await mountOverlay({ rows: ROWS, pinned: true, notice: 'No board here' })
+
+    expect(wrapper.text()).toContain('No board here')
+    expect(wrapper.find('.pi-exclamation-triangle').exists()).toBe(true)
+  })
+
+  it('shows no notice, and no icon, when given none', async () => {
+    const wrapper = await mountOverlay({ rows: ROWS })
+
+    expect(wrapper.find('.pi-exclamation-triangle').exists()).toBe(false)
+  })
+})

@@ -1,8 +1,21 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import SeasonOneView from '../SeasonOneView.vue'
+import LeaderboardOverlay from '@/components/season1/leaderboardOverlay.vue'
+
+/*
+ * jsdom hands out no WebGL context, so the real probe would report every test
+ * as a browser that cannot draw the board. The verdict is stood in for here
+ * and set per test, which is also the only way to reach the no-board page.
+ */
+const { webgl } = vi.hoisted(() => ({ webgl: { available: true } }))
+vi.mock('@/plots/webglSupport', () => ({ webglAvailable: () => webgl.available }))
+
+beforeEach(() => {
+  webgl.available = true
+})
 
 const SAM = '0b1f6c3d-2e4a-4f7b-9c8d-1a2b3c4d5e6f'
 
@@ -57,5 +70,42 @@ describe('season 1 plot permalinks', () => {
     scene.vm.$emit('focused', null)
     await flushPromises()
     expect(router.currentRoute.value.query.plot).toBeUndefined()
+  })
+})
+
+describe('season 1 without WebGL', () => {
+  it('leaves the board out rather than mounting a renderer that cannot start', async () => {
+    webgl.available = false
+    const { wrapper, scene } = await mountAt('')
+
+    expect(scene.exists()).toBe(false)
+    expect(wrapper.find('.board').exists()).toBe(false)
+  })
+
+  it('pins the leaderboard open and says why the board is missing', async () => {
+    webgl.available = false
+    const { wrapper } = await mountAt('')
+    const overlay = wrapper.findComponent(LeaderboardOverlay)
+
+    expect(overlay.props('pinned')).toBe(true)
+    expect(overlay.props('notice')).toMatch(/WebGL/)
+    // Left unset rather than empty: an empty list would mark every row as
+    // leading nowhere, which is the panel's cue to stop being a control.
+    expect(overlay.props('plotted')).toBeUndefined()
+  })
+
+  it('keeps a plot link in the URL, having nothing to point it at', async () => {
+    webgl.available = false
+    const { router } = await mountAt('?plot=Alex')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.plot).toBe('Alex')
+  })
+
+  it('still shows the board and its status when WebGL is there', async () => {
+    const { wrapper, scene } = await mountAt('')
+
+    expect(scene.exists()).toBe(true)
+    expect(wrapper.findComponent(LeaderboardOverlay).props('pinned')).toBe(false)
   })
 })
