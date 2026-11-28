@@ -12,6 +12,7 @@ import {
   pickColumn,
   pickStride,
   playerForCell,
+  readyToLayOut,
   rescaleScroll,
   screenDeltaToWorld,
   turnForCell,
@@ -528,5 +529,29 @@ describe('focus framing around the controls', () => {
     // Above the plot, the edge to keep clear of is the leaderboard's bar.
     expect(besidePlot(844, 494, 38, 40, 80, true)).toBe(97)
     expect(besidePlot(844, 700, 38, 40, 80, true)).toBe(80)
+  })
+})
+
+describe('readyToLayOut', () => {
+  it('waits for the first live status, which is the batch being complete', () => {
+    expect(readyToLayOut('live', true)).toBe(true)
+  })
+
+  it('is not ready before any status has been heard', () => {
+    expect(readyToLayOut(null, true)).toBe(false)
+  })
+
+  it('is not ready while connecting, which is before the batch, not after it', () => {
+    // The trap this replaced: `connecting` reports a plot count of 0, so a gate
+    // that counted plots let the board through with none of them in hand.
+    expect(readyToLayOut('connecting', true)).toBe(false)
+  })
+
+  it('is not ready on a stale poll: the batch may still be coming', () => {
+    expect(readyToLayOut('stale', true)).toBe(false)
+  })
+
+  it('waits for the ranks that decide the cells', () => {
+    expect(readyToLayOut('live', false)).toBe(false)
   })
 })

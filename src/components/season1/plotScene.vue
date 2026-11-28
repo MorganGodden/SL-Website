@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useMediaQuery, useResizeObserver } from '@vueuse/core'
 import PlayerPanel from '@/components/season1/playerPanel.vue'
 import { PlotRenderer, type RenderSlot } from '@/plots/plotRenderer'
-import { PlotBoard, type BoardStatus } from '@/plots/plotBoard'
+import { PlotBoard, type BoardState, type BoardStatus } from '@/plots/plotBoard'
 import { resolvePlot } from '@/plots/plotLink'
 import { plotsConfigured } from '@/plots/plotsClient'
 import {
@@ -12,6 +12,7 @@ import {
   boardPitch,
   layoutGrid,
   pickStride,
+  readyToLayOut,
   rescaleScroll,
   screenDeltaToWorld,
   widestPlot
@@ -63,6 +64,17 @@ defineExpose({ focusPlayer })
 const SCROLL_SPEED = 1.3
 /** How long a manual scrub suspends the automatic scroll. */
 const RESUME_AFTER_MS = 4000
+
+/**
+ * How long the board will sit with nothing arriving before it lays out whatever
+ * it has.
+ *
+ * This is an idle window, not a deadline: every plot that arrives restarts it,
+ * so a slow batch is waited out rather than cut off half-placed. It is only
+ * reached when the board has stopped hearing anything and is still not live -
+ * a server that goes quiet mid-batch, or scores that never load.
+ */
+const SETTLE_GRACE_MS = 1500
 /**
  * How far a pointer must travel before a press counts as a drag.
  *
@@ -203,6 +215,16 @@ interface FocusState {
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const message = ref<string | null>('Connecting...')
+/**
+ * Whether the board has been shown to the viewer yet.
+ *
+ * Nothing is drawn at all until the board has laid itself out - see `settled` -
+ * so the first painted frame would otherwise snap a flat page into a complete
+ * board, floor, shaft walls and every plot at once. The canvas is held
+ * transparent until that frame is on screen and then faded up, so what comes in
+ * is the finished board rather than the parts it is made of.
+ */
+const revealed = ref(false)
 const hovered = shallowRef<Label | null>(null)
 /** Non-null while a plot is on the stage, which is what puts its controls up. */
 const focus = shallowRef<FocusState | null>(null)
@@ -228,6 +250,19 @@ let spacing = boardPitch(plotWidth)
  */
 let squarePlots = true
 let tallest = 24
+/**
+ * Whether the board has laid itself out yet.
+ *
+ * Until it has, decoded plots are kept and their geometry handed to the
+ * renderer, but no cell is assigned and the camera is not framed: `order` stays
+ * empty, which is also what stops `frame` drawing. The board then appears laid
+ * out rather than sorting itself in front of the viewer. Afterwards every
+ * arrival is placed as it lands, which is what a live board should do.
+ */
+let settled = false
+/** The last state heard from the poller: `live` is what settling waits on. */
+let boardState: BoardState | null = null
+let settleTimer: number | undefined
 
 /** Where the board has drifted to, on both floor axes. */
 const scroll = { x: 0, z: 0 }
@@ -394,6 +429,9 @@ function frame(now: number): void {
   applyFocus(renderSlots, deltaMs)
   showCard(renderSlots, picked, now)
   renderer.renderNow()
+  // Faded in from here rather than from `settle`, so the fade has a drawn board
+  // to bring up instead of an empty canvas. See `revealed`.
+  if (!revealed.value) revealed.value = true
 }
 
 /**
@@ -742,26 +780,86 @@ function onMesh(mesh: DecodeSuccess): void {
 
   resizeLattice()
 
-  // The floor is flush with the plots' grass layer, so the columns descend into
-  // it. Taken from the median across plots so one player's terracing does not
-  // tilt the whole board.
+  // setColumn disposes the previous geometry for this player.
+  renderer.setColumn(mesh.playerUuid, mesh)
+
+  // Before the board has settled the plot is held, not placed: see `settled`.
+  if (!settled) {
+    touchSettleGrace()
+    settle()
+    return
+  }
+
+  reframe()
+  recomputeOrder()
+  message.value = null
+}
+
+/**
+ * Sets the floor under the plots and frames the camera over them.
+ *
+ * The floor is flush with the plots' grass layer, so the columns descend into
+ * it. Taken from the median across plots so one player's terracing does not
+ * tilt the whole board.
+ *
+ * Re-framed from the current plots rather than from a high-water mark, so the
+ * view tightens again if the tallest build is razed - and not only when
+ * something gets taller, because the framing depends on the floor level, which
+ * is not known until a plot has been decoded.
+ */
+function reframe(): void {
+  if (!renderer) return
+
   const surfaces = [...columns.values()].map((c) => c.surfaceLevel).sort((a, b) => a - b)
   if (surfaces.length) {
     renderer.setFloorLevel(surfaces[Math.floor(surfaces.length / 2)])
   }
 
-  // Re-framed every time, not only when something gets taller: the framing
-  // depends on the floor level, which is not known until the first plot has
-  // been decoded. Measured across the current plots rather than kept as a
-  // high-water mark, so the view tightens again if the tallest build is razed.
   const heights = [...columns.values()].map((c) => c.occupiedHeight)
   tallest = Math.max(...heights, renderer.floorLevel + 4)
   renderer.frame(tallest)
+}
 
-  // setColumn disposes the previous geometry for this player.
-  renderer.setColumn(mesh.playerUuid, mesh)
+/**
+ * Lays the board out, once the plots the server promised have arrived.
+ *
+ * `force` is the grace timer giving up on the ones that have not: whatever is
+ * in hand by then is the board, and anything later is placed as it lands.
+ */
+function settle(force = false): void {
+  if (settled) return
+
+  // See `readyToLayOut` for what this waits on, and why the plot count on the
+  // status is not it.
+  if (!force && !readyToLayOut(boardState, props.rows.length > 0)) return
+
+  settled = true
+  clearSettleGrace()
+  reframe()
+  // Cells are assigned here, for every plot in hand, in one pass.
   recomputeOrder()
-  message.value = null
+  if (columns.size > 0) message.value = null
+  needsRender = true
+}
+
+/**
+ * Restarts the idle window. Called whenever the board hears anything, so the
+ * wait only runs out once it has gone quiet.
+ */
+function touchSettleGrace(): void {
+  if (settled) return
+  clearSettleGrace()
+  settleTimer = window.setTimeout(() => {
+    settleTimer = undefined
+    // Gone quiet and still not live: show what arrived rather than nothing.
+    settle(true)
+  }, SETTLE_GRACE_MS)
+}
+
+function clearSettleGrace(): void {
+  if (settleTimer === undefined) return
+  clearTimeout(settleTimer)
+  settleTimer = undefined
 }
 
 function onRemoved(uuid: string): void {
@@ -771,11 +869,18 @@ function onRemoved(uuid: string): void {
   for (const [key, pinned] of pins) if (pinned === uuid) pins.delete(key)
   renderer?.removeColumn(uuid)
   columns.delete(uuid)
-  recomputeOrder()
+  // Unsettled, this is one fewer plot to wait for rather than a board to redraw.
+  if (settled) recomputeOrder()
+  else settle()
 }
 
 function onStatus(status: BoardStatus): void {
   emit('status', status)
+  // `live` is what settling waits on, and any status at all keeps the idle
+  // window open: a poller still talking has not gone quiet.
+  boardState = status.state
+  touchSettleGrace()
+  settle()
   if (columns.size === 0) {
     message.value =
       status.state === 'stale'
@@ -1158,7 +1263,10 @@ watch(
   () => props.rows,
   () => {
     needsRender = true
-    recomputeOrder()
+    // Ranks are what the order is built from, so before the board has settled
+    // their arrival is a reason to check whether it can, not to lay it out.
+    if (settled) recomputeOrder()
+    else settle()
   },
   { deep: false }
 )
@@ -1199,6 +1307,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearSettleGrace()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('keydown', onKeyDown)
   document.removeEventListener('keyup', onModifiers)
@@ -1225,7 +1334,11 @@ onBeforeUnmount(() => {
     @pointercancel="onPointerLeave"
     @pointerleave="onPointerLeave"
   >
-    <canvas ref="canvas" class="block h-full w-full" />
+    <canvas
+      ref="canvas"
+      class="board-canvas block h-full w-full"
+      :class="{ 'board-canvas--in': revealed }"
+    />
 
     <!-- The hovered plot's card, at that plot's top projected into screen space -->
     <div class="pointer-events-none absolute inset-0 overflow-hidden">
@@ -1306,6 +1419,28 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
+ * The board comes in as one piece.
+ *
+ * It is drawn only once it has laid itself out, so the first frame is the whole
+ * board at once - floor, the shaft walls cut through it and every plot standing
+ * in them. Arriving on a flat page that reads as a snap, with the floor and the
+ * empty plot outlines registering before the plots in them do. Fading the
+ * canvas up instead means the board is read as one thing coming into view.
+ *
+ * Slower than the plot card's fade, because this is the page arriving rather
+ * than a label on one plot, and eased out so it is most of the way in early and
+ * settles the rest.
+ */
+.board-canvas {
+  opacity: 0;
+  transition: opacity 420ms ease-out;
+}
+
+.board-canvas--in {
+  opacity: 1;
+}
+
+/*
  * The card is already held back for a moment, so it should arrive softly
  * rather than snap into place. It leaves faster than it arrives: a card that
  * lingers is labelling a plot the pointer has already left, and the one for the
@@ -1361,6 +1496,10 @@ onBeforeUnmount(() => {
 
   .dock {
     transition: opacity 150ms ease;
+  }
+
+  .board-canvas {
+    transition-duration: 200ms;
   }
 
   .focus-ui-enter-from.dock,

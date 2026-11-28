@@ -8,6 +8,7 @@
  */
 
 import { Plane, Ray, Vector3, type Matrix4 } from 'three'
+import type { BoardState } from './plotBoard'
 
 /** Blocks of floor between one plot and the next, in both directions. */
 export const PLOT_GAP = 2
@@ -27,6 +28,31 @@ export const ASSUMED_PLOT_WIDTH = 32
 export interface PlotFootprint {
   sizeX: number
   sizeZ: number
+}
+
+/**
+ * Whether the board can lay itself out in one pass.
+ *
+ * A plot's cell is its place in rank order, so placing each arrival as it
+ * decodes moves every plot already placed: the board sorts itself in front of
+ * the viewer for as long as the batch takes.
+ *
+ * The first `live` status is the signal to stop waiting. `plotBoard` decodes a
+ * whole batch inside `reconcile` and only reports `live` once it has, so `live`
+ * means "everything I was going to hand you, you now have". The plot count on
+ * the status cannot be used for this: it is `known.size`, which is 0 on the
+ * `connecting` status that comes before the batch and only right once the batch
+ * has already been applied - so counting settles the board before it has
+ * anything, which is no gate at all.
+ *
+ * Ranks are waited for too, since they decide the cells: laying out in plot
+ * order and sorting again when the scores land is the same shuffle, a moment
+ * later.
+ *
+ * Neither wait is unbounded - see SETTLE_GRACE_MS in plotScene.
+ */
+export function readyToLayOut(state: BoardState | null, haveRanks: boolean): boolean {
+  return state === 'live' && haveRanks
 }
 
 /**
