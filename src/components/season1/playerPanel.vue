@@ -543,10 +543,10 @@ onBeforeUnmount(() => {
       type="button"
       class="round log"
       :aria-label="`Open ${name}'s collection log`"
-      title="Collection log"
       @click="emit('log')"
     >
       <i class="pi pi-th-large text-[11px]" aria-hidden="true" />
+      <span class="log-text text-xs font-medium">View log</span>
     </button>
 
     <p class="hint truncate text-[11px] leading-4 text-slate-600">
@@ -573,7 +573,7 @@ onBeforeUnmount(() => {
   --lip: 1.25rem;
   --pad: 0.625rem;
   display: grid;
-  grid-template-columns: var(--bust) minmax(0, 1fr) 18rem 2.25rem;
+  grid-template-columns: var(--bust) minmax(0, 1fr) 18rem auto;
   grid-template-areas:
     'bust name  steps close'
     'bust score steps close'
@@ -652,8 +652,23 @@ onBeforeUnmount(() => {
   grid-area: close;
 }
 
-.log {
+/*
+ * Says what it opens rather than leaving the icon to. A pill in the round
+ * buttons' column, which is as wide as the pill; they stay round, at its
+ * right-hand edge, so the three still line up.
+ */
+.round.log {
   grid-area: log;
+  width: auto;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  border-radius: 1.125rem;
+}
+
+.reset,
+.close,
+.log {
+  justify-self: end;
 }
 
 .hint {
@@ -680,8 +695,15 @@ onBeforeUnmount(() => {
 
   /* The height on the handle says what the track is, and the track wants the room. */
   .hint,
-  .slice-label {
+  .slice-label,
+  .log-text {
     display: none;
+  }
+
+  /* Back to a round button, with the icon alone. */
+  .round.log {
+    width: 2.25rem;
+    padding-inline: 0;
   }
 }
 
@@ -693,7 +715,7 @@ onBeforeUnmount(() => {
   .card {
     --bust: 6.5rem;
     --lip: 2.5rem;
-    grid-template-columns: var(--bust) minmax(0, 1fr) 2.25rem;
+    grid-template-columns: var(--bust) minmax(0, 1fr) auto;
     grid-template-areas:
       'bust  name  close'
       'bust  score close'
