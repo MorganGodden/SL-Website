@@ -20,13 +20,13 @@ const onImageLoad = () => {
   <div class="flex flex-row h-96 gap-8 p-4">
     <!-- Avatar Section -->
     <div class="flex align-middle h-full w-40 relative flex-shrink-0">
-      <ProgressSpinner v-if="isLoading" class="absolute inset-0 m-auto" strokeWidth="4" />
+      <ProgressSpinner v-if="isLoading" class="absolute inset-0 m-auto" stroke-width="4" />
       <img
         :src="getBodyUrl(entry.playerUuid)"
         alt="player image"
         class="w-full animate-fadein"
-        @load="onImageLoad"
         :class="['drop-shadow-md', isLoading ? 'opacity-0' : '']"
+        @load="onImageLoad"
       />
     </div>
 
