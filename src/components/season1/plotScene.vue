@@ -17,6 +17,13 @@ import {
   screenDeltaToWorld,
   widestPlot
 } from '@/plots/boardLayout'
+import {
+  QUALITY_LEVELS,
+  QualityMonitor,
+  openingQuality,
+  rememberQuality,
+  type QualityTier
+} from '@/plots/quality'
 import type { DecodeSuccess } from '@/plots/decode.worker'
 import type { LeaderboardEntry, PlayerRef } from '@/common/interfaces'
 import { getMedalEmoji } from '@/common/utilities'
@@ -330,6 +337,25 @@ let sliceWanted = 0
 let slicing = false
 let lastFrameAt = 0
 let manualUntil = 0
+/** Frames actually drawn, which paces the work that runs on only some of them. */
+let drawnFrames = 0
+/**
+ * Which picture to open on, and whether frame times are allowed to change it.
+ *
+ * Read once, before the renderer is built, because the tier decides how its
+ * buffers are made rather than being applied to them afterwards.
+ */
+const opening = openingQuality()
+const quality = new QualityMonitor({ tier: opening.tier })
+/**
+ * A tier the monitor has asked for and the board has not taken up yet.
+ *
+ * Swapping buffers underneath a plot on the stage would re-fit the shadow
+ * camera and rebuild the ground in the middle of the one shot where the board
+ * is most closely looked at, so a verdict reached during a focus waits for the
+ * board to come back.
+ */
+let pendingTier: QualityTier | null = null
 /**
  * Set whenever something changes that the last drawn frame does not show, so a
  * board sitting still is not redrawn sixty times a second for the whole event.
@@ -361,7 +387,10 @@ function recomputeOrder(): void {
 
 function frame(now: number): void {
   frameHandle = requestAnimationFrame(frame)
-  if (!renderer || order.length === 0) return
+  if (!renderer || order.length === 0) {
+    quality.skip()
+    return
+  }
 
   const deltaMs = lastFrameAt === 0 ? 0 : Math.min(now - lastFrameAt, 100)
   lastFrameAt = now
@@ -376,9 +405,21 @@ function frame(now: number): void {
     scroll.x += (SCROLL_SPEED * SCROLL_DIRECTION.x * deltaMs) / 1000
     scroll.z += (SCROLL_SPEED * SCROLL_DIRECTION.z * deltaMs) / 1000
   } else if (!needsRender) {
+    // A board with nothing to redraw is not a slow board: the gap across this
+    // frame says nothing about how fast the machine is.
+    quality.skip()
     return
   }
   needsRender = false
+  drawnFrames++
+
+  // Measured from the timestamps of frames that were drawn, which is what the
+  // compositor paces: a frame the GPU cannot finish in time shows up here as
+  // the next one arriving late.
+  if (opening.automatic) {
+    const verdict = quality.sample(now)
+    if (verdict) pendingTier = verdict
+  }
 
   // Blocks that have just been placed or broken are growing in or shrinking
   // away, which the board has to keep drawing until they have settled.
@@ -417,7 +458,12 @@ function frame(now: number): void {
     // stay lit for as long as it was there.
     clearHover()
   } else if (!holding()) {
-    picked = pickHover(renderSlots, now)
+    // On the simple picture the ray is cast every other frame. Picking walks
+    // every drawn plot block by block, which the lattice multiplies, and a card
+    // that follows its plot one frame late is not a card anybody can catch out.
+    if (renderer.quality.pickEveryFrame || drawnFrames % 2 === 0) {
+      picked = pickHover(renderSlots, now)
+    }
   } else {
     // Nothing on the board behind the focused plot is hoverable, and the plot
     // itself is no longer where the ray would look for it.
@@ -429,6 +475,7 @@ function frame(now: number): void {
   applyFocus(renderSlots, deltaMs)
   showCard(renderSlots, picked, now)
   renderer.renderNow()
+  flushQuality()
   // Faded in from here rather than from `settle`, so the fade has a drawn board
   // to bring up instead of an empty canvas. See `revealed`.
   if (!revealed.value) revealed.value = true
@@ -639,6 +686,26 @@ function applyCover(deltaMs: number): void {
   else needsRender = true
 
   pushZoom()
+}
+
+/**
+ * Takes up a tier the monitor asked for, once the board can stand the change.
+ *
+ * Held back while a plot is on the stage or on its way there: the switch
+ * rebuilds the scene buffer and re-fits the shadow camera, and the one moment
+ * the board is studied closely is the wrong one to do that in. It is let
+ * through while something covers the board, which is the best moment of all,
+ * because a focus is released whenever a cover arrives.
+ */
+function flushQuality(): void {
+  if (!renderer || pendingTier === null) return
+  if (focusProgress !== 0 || veilProgress !== 0) return
+
+  const tier = pendingTier
+  pendingTier = null
+  renderer.setQuality(QUALITY_LEVELS[tier])
+  rememberQuality(tier)
+  needsRender = true
 }
 
 /** The span between the two fingers of a pinch. */
@@ -1239,6 +1306,7 @@ function onVisibilityChange(): void {
   } else if (frameHandle === null) {
     lastFrameAt = 0
     needsRender = true
+    quality.skip()
     frameHandle = requestAnimationFrame(frame)
   }
 }
@@ -1274,7 +1342,7 @@ watch(
 onMounted(() => {
   if (!canvas.value) return
 
-  renderer = new PlotRenderer(canvas.value)
+  renderer = new PlotRenderer(canvas.value, opening.tier)
   renderer.setGrid(spacing, plotWidth)
   renderer.frame(tallest)
 

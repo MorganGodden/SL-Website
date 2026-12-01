@@ -53,6 +53,7 @@ import {
   type FocusReserve
 } from './boardLayout'
 import { CHANGE_SECONDS, type ColumnMesh } from './mesher'
+import { QUALITY_LEVELS, type QualityLevel, type QualityTier } from './quality'
 
 // The scene is lit, so colours must be managed: block colours are authored in
 // sRGB and converted to linear in the mesher, and the renderer converts back on
@@ -538,6 +539,16 @@ export class PlotRenderer {
   private output = new OutputPass()
   private fxaa = new FXAAPass()
 
+  /**
+   * How much of the above this machine is actually asked for.
+   *
+   * Set in the constructor rather than declared with a value, because the tier
+   * decides how the scene buffer and the shadow map are built in the first
+   * place: opening on the simple picture should not mean building the rich one
+   * and throwing it away.
+   */
+  private level: QualityLevel
+
   private focusedMesh: Mesh | null = null
   /**
    * A sliced copy of the focused plot, drawn in place of its own geometry.
@@ -657,7 +668,12 @@ export class PlotRenderer {
   private scrollX = 0
   private scrollZ = 0
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    tier: QualityTier = 'high'
+  ) {
+    this.level = QUALITY_LEVELS[tier]
+
     // No multisampling on the canvas itself: only full-screen passes are ever
     // drawn to it. The scene is multisampled off screen, and the edges that
     // gets nothing from - cut-out leaves and grass, highlights too bright for
@@ -666,7 +682,7 @@ export class PlotRenderer {
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.15
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.level.pixelRatioCap))
     this.renderer.shadowMap.enabled = true
     // PCFSoftShadowMap was removed in three 0.186; PCF with a generous map size
     // is the supported equivalent.
@@ -724,7 +740,7 @@ export class PlotRenderer {
     const buffer = this.renderer.getDrawingBufferSize(this.bufferSize)
     this.sceneTarget = new WebGLRenderTarget(buffer.x, buffer.y, {
       type: HalfFloatType,
-      samples: 4,
+      samples: this.level.samples,
       depthTexture: new DepthTexture(buffer.x, buffer.y)
     })
 
@@ -866,7 +882,7 @@ export class PlotRenderer {
     this.sun = new DirectionalLight(0xfff6e8, 2.25)
     this.sun.position.set(60, 110, 90)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.mapSize.set(this.level.shadowMapSize, this.level.shadowMapSize)
     // Voxel faces are perfectly flat and axis-aligned, which makes them prone
     // to shadow acne; a normal-space offset avoids it without peter-panning.
     // A constant depth bias cannot: it is in normalised shadow depth, so the
@@ -1611,6 +1627,68 @@ export class PlotRenderer {
     return this.baseHeight / this.zoom
   }
 
+  /** What this renderer is currently drawing. */
+  get quality(): QualityLevel {
+    return this.level
+  }
+
+  /**
+   * Changes how rich a picture the board draws.
+   *
+   * Everything here is a knob on the picture's cost, never on its contents: the
+   * lattice is cut to the same extent on either tier, so the same plots stand
+   * in the same places and a switch cannot pop one in or out at the edge of the
+   * screen. What changes is how many pixels each is drawn into and how many
+   * passes run over the result.
+   */
+  setQuality(level: QualityLevel): void {
+    if (this.disposed) return
+    const previous = this.level
+    this.level = level
+
+    if (level.shadowMapSize !== previous.shadowMapSize) {
+      this.sun.shadow.mapSize.set(level.shadowMapSize, level.shadowMapSize)
+      // Three allocates the shadow map once and then keeps it, size and all;
+      // the new size only takes effect if the old texture goes first.
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+    }
+
+    if (level.pixelRatioCap !== previous.pixelRatioCap) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatioCap))
+    }
+
+    // After the pixel ratio, because the buffer it is built to the size of has
+    // just changed.
+    if (level.samples !== previous.samples) this.rebuildSceneTarget()
+
+    // Puts every target and pass back in step with the drawing buffer, and
+    // re-fits the shadow camera - which is where a new map size picks up its
+    // texel-sized normal bias.
+    this.resize()
+  }
+
+  /**
+   * Builds the scene buffer again at the current sample count.
+   *
+   * Multisampling is fixed when a render target is made: three sets the
+   * framebuffer up once and never looks at `samples` again, so the only way to
+   * change it is to replace the target - and then to hand the lens its new
+   * textures, which it holds by reference.
+   */
+  private rebuildSceneTarget(): void {
+    const buffer = this.renderer.getDrawingBufferSize(this.bufferSize)
+    this.sceneTarget.depthTexture?.dispose()
+    this.sceneTarget.dispose()
+    this.sceneTarget = new WebGLRenderTarget(buffer.x, buffer.y, {
+      type: HalfFloatType,
+      samples: this.level.samples,
+      depthTexture: new DepthTexture(buffer.x, buffer.y)
+    })
+    this.dofMaterial.uniforms.tColour.value = this.sceneTarget.texture
+    this.dofMaterial.uniforms.tDepth.value = this.sceneTarget.depthTexture
+  }
+
   /** Recomputes the projection for the canvas's current size. */
   resize(): void {
     if (this.disposed) return
@@ -1763,11 +1841,19 @@ export class PlotRenderer {
     }
 
     // Every pass after the scene covers its whole target, so none is cleared.
-    this.renderer.setRenderTarget(this.lensTarget)
-    this.focusLens()
-    this.renderer.render(this.dofScene, this.veilCamera)
-    this.bloom.render(this.renderer, this.lensTarget, this.lensTarget, 0, false)
-    this.output.render(this.renderer, this.outputTarget, this.lensTarget, 0, false)
+    // Whichever of them ran last holds the picture, and hands it on: with the
+    // lens left out the scene's own buffer goes straight to the tone map, which
+    // is the whole saving rather than a lens with its blur turned down.
+    let picture = this.sceneTarget
+    if (this.level.depthOfField) {
+      this.renderer.setRenderTarget(this.lensTarget)
+      this.focusLens()
+      this.renderer.render(this.dofScene, this.veilCamera)
+      picture = this.lensTarget
+    }
+    // Bloom reads a buffer and adds its glow back into the same one.
+    if (this.level.bloom) this.bloom.render(this.renderer, picture, picture, 0, false)
+    this.output.render(this.renderer, this.outputTarget, picture, 0, false)
     this.fxaa.render(this.renderer, this.outputTarget, this.outputTarget, 0, false)
   }
 
