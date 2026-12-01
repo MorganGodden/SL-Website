@@ -13,6 +13,7 @@
     "build:item-icons": "node scripts/build-item-icons.mjs",
     "type-check": "vue-tsc --build --force",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix --ignore-path .gitignore",
+    "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --ignore-path .gitignore --max-warnings 0",
     "format": "prettier --write src/",
     "deploy": "npm run build && cp dist/index.html dist/404.html && gh-pages -d dist",
     "build:modpack": "node scripts/build-modpack.mjs",

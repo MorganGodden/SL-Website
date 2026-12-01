@@ -1,0 +1,94 @@
+# Builds the site and publishes it to the gh-pages branch, which is where
+# GitHub Pages serves sl.godden.dev from. This is what `npm run deploy` does
+# from a laptop, done on every push to main instead.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # So a deploy can be re-run from the Actions tab without an empty commit.
+  workflow_dispatch:
+
+# The only thing this workflow writes is the gh-pages branch.
+permissions:
+  contents: write
+
+# Deploys queue rather than race. They are not cancelled in flight: a run
+# stopped between its commit and its push would leave the branch half written.
+concurrency:
+  group: deploy-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Each of these stops the deploy on its own, so main keeps serving the
+      # last build that passed all three rather than the newest that compiled.
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Test
+        run: npx vitest run
+
+      # Not `npm run lint`, which passes --fix: in CI that would quietly repair
+      # a problem, report success and publish a tree nobody has reviewed.
+      - name: Lint
+        run: npm run lint:check
+
+      # build-only rather than build, which would run the type-check again.
+      # .env.production supplies the API URL and is tracked, so there is
+      # nothing secret for this step to be given.
+      - name: Build
+        run: npm run build-only
+
+      # Pages serves a static tree, so a deep link like /s1 is a 404 unless the
+      # app is served in its place. The CNAME that keeps the custom domain
+      # comes from public/ and is already in dist.
+      - name: Add the single-page fallback
+        run: cp dist/index.html dist/404.html
+
+      - name: Check out the published branch
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: .pages
+          # Full history, so the commit this builds is pushed from a complete
+          # clone rather than across a shallow boundary. The branch is 14
+          # commits in a 5MB repository, so there is nothing to save here.
+          fetch-depth: 0
+
+      - name: Publish
+        working-directory: .pages
+        run: |
+          set -euo pipefail
+
+          # Replace the published tree rather than merging into it, so a file
+          # that is no longer built stops being served. The branch's own .git
+          # is all that survives, which keeps its history.
+          find . -mindepth 1 -maxdepth 1 -not -name .git -exec rm -rf {} +
+          cp -R ../dist/. .
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo 'The built site is unchanged; nothing to publish.'
+            exit 0
+          fi
+
+          git commit -m "Deploy ${GITHUB_SHA::7} from main"
+          git push
