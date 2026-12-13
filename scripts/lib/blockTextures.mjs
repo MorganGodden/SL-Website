@@ -183,6 +183,11 @@ const OVERRIDES = {
   'blast_furnace': { top: 'blast_furnace_top', side: 'blast_furnace_side', bottom: 'blast_furnace_top' },
   'smoker': { top: 'smoker_top', side: 'smoker_side', bottom: 'smoker_bottom' },
   'loom': { top: 'loom_top', side: 'loom_side', bottom: 'oak_planks' },
+  'cartography_table': { top: 'cartography_table_top', side: 'cartography_table_side1', bottom: 'dark_oak_planks' },
+  // No facing on the board, so the front goes round all four sides: without it
+  // a dispenser is a furnace.
+  'dispenser': { top: 'furnace_top', side: 'dispenser_front', bottom: 'furnace_top' },
+  'dropper': { top: 'furnace_top', side: 'dropper_front', bottom: 'furnace_top' },
   'barrel': { top: 'barrel_top', side: 'barrel_side', bottom: 'barrel_bottom' },
   'bookshelf': { top: 'oak_planks', side: 'bookshelf', bottom: 'oak_planks' },
   'jukebox': { top: 'jukebox_top', side: 'jukebox_side', bottom: 'jukebox_side' },
@@ -201,7 +206,10 @@ const OVERRIDES = {
   'shroomlight': { all: 'shroomlight' },
   'magma_block': { all: 'magma', frame: 0 },
   'torch': { all: 'torch', render: CUTOUT },
+  'wall_torch': { all: 'torch', render: CUTOUT },
   'soul_torch': { all: 'soul_torch', render: CUTOUT },
+  'soul_wall_torch': { all: 'soul_torch', render: CUTOUT },
+  'copper_wall_torch': { all: 'copper_torch', render: CUTOUT },
   'lantern': { all: 'lantern', render: CUTOUT },
   'soul_lantern': { all: 'soul_lantern', render: CUTOUT },
   'ladder': { all: 'ladder', render: CUTOUT },
@@ -351,7 +359,16 @@ const OVERRIDES = {
   'medium_amethyst_bud': { all: 'medium_amethyst_bud', render: CUTOUT },
   'small_amethyst_bud': { all: 'small_amethyst_bud', render: CUTOUT },
   'campfire': { all: 'campfire_log', top: 'campfire_fire', render: CUTOUT },
-  'soul_campfire': { all: 'soul_campfire_log', top: 'soul_campfire_fire', render: CUTOUT },
+  // Pixel Perfection ships only the lit soul log; the plain campfire's log stands in.
+  'soul_campfire': { all: ['soul_campfire_log', 'campfire_log'], top: 'soul_campfire_fire', render: CUTOUT },
+  // Grown ones: a crop is drawn at its last stage, as wheat and carrots are.
+  // The pod's texture is a sheet of its faces: the side and the top cut out of it.
+  'cocoa': {
+    side: { sheet: 16, from: 'block/cocoa_stage2', rect: [7, 4, 8, 9] },
+    top: { sheet: 16, from: 'block/cocoa_stage2', rect: [0, 0, 7, 7] },
+    bottom: { sheet: 16, from: 'block/cocoa_stage2', rect: [0, 0, 7, 7] }
+  },
+  'shelf_mushroom': { all: 'shelf_mushroom_stage1', render: CUTOUT },
   'lever': { all: 'lever', render: CUTOUT },
   'tripwire_hook': { all: 'tripwire_hook', render: CUTOUT },
   'turtle_egg': { all: 'turtle_egg', render: CUTOUT },
@@ -391,6 +408,23 @@ const chest = (file) => ({
     ]
   },
   bottom: { ...CHEST_SHEET, from: `entity/chest/${file}`, rect: [28, 19, 14, 14] }
+})
+
+/**
+ * A shulker box, off its shulker's shell: the lid's top, then its side with
+ * the bottom of the base's side under it, and the base's underside.
+ */
+const shulker = (file) => ({
+  top: { sheet: 64, from: `entity/shulker/${file}`, rect: [16, 0, 16, 16] },
+  side: {
+    sheet: 64,
+    from: `entity/shulker/${file}`,
+    stack: [
+      [16, 16, 16, 12],
+      [16, 48, 16, 4]
+    ]
+  },
+  bottom: { sheet: 64, from: `entity/shulker/${file}`, rect: [32, 28, 16, 16] }
 })
 
 /**
@@ -510,6 +544,20 @@ export function blockSpecs() {
   ]) {
     add(id, chest(file))
   }
+  // Copper chests and golem statues by weathering stage; `waxed_` is stripped at runtime.
+  for (const [stage, block] of [
+    ['', 'copper_block'],
+    ['exposed_', 'exposed_copper'],
+    ['weathered_', 'weathered_copper'],
+    ['oxidized_', 'oxidized_copper']
+  ]) {
+    add(`${stage}copper_chest`, chest(stage ? `copper_${stage.slice(0, -1)}` : 'copper'))
+    // A statue is a small entity model; its metal is what reads at board scale.
+    add(`${stage}copper_golem_statue`, { all: block, render: CUTOUT })
+  }
+  for (const dye of [null, ...DYES]) {
+    add(dye ? `${dye}_shulker_box` : 'shulker_box', shulker(dye ? `shulker_${dye}` : 'shulker'))
+  }
 
   for (const [id, file, sheet, patch] of [
     ['creeper_head', 'creeper/creeper', 64],
@@ -530,6 +578,7 @@ export function blockSpecs() {
     add(`${wood}_sign`, signFace(wood))
     add(`${wood}_wall_sign`, signFace(wood))
     add(`${wood}_hanging_sign`, signFace(wood))
+    add(`${wood}_wall_hanging_sign`, signFace(wood))
   }
 
   // A banner is a sheet of cloth, so the wool of its colour reads better than
@@ -551,7 +600,7 @@ export function blockSpecs() {
   for (const plant of [...FLOWERS, 'dead_bush', 'cactus', 'bamboo', 'fern', 'red_mushroom', 'brown_mushroom']) {
     add(`potted_${plant}`, { all: 'flower_pot', render: CUTOUT })
   }
-  for (const wood of WOODS) add(`potted_${wood}_sapling`, { all: 'flower_pot', render: CUTOUT })
+  for (const wood of [...WOODS, 'poplar']) add(`potted_${wood}_sapling`, { all: 'flower_pot', render: CUTOUT })
 
   for (const wood of WOODS) {
     add(`${wood}_planks`, { all: `${wood}_planks` })

@@ -187,3 +187,21 @@ describe('tileBounds', () => {
     expect(nextRow.v1).toBeLessThan(first.v0)
   })
 })
+
+describe('blocks Season 1 plots drew untextured', () => {
+  it.each([
+    'cocoa', 'wall_torch', 'soul_wall_torch', 'copper_wall_torch', 'birch_wall_hanging_sign',
+    'shelf_mushroom', 'cartography_table', 'potted_poplar_sapling', 'dispenser', 'soul_campfire',
+    'copper_chest', 'oxidized_copper_chest', 'red_shulker_box', 'oxidized_copper_golem_statue',
+    'waxed_copper_block', 'waxed_cut_copper', 'waxed_chiseled_copper', 'waxed_exposed_copper_bulb',
+    'waxed_oxidized_copper_door', 'waxed_oxidized_lightning_rod'
+  ])('%s has a texture', (id) => {
+    expect(faceTilesForEntry(`minecraft:${id}`).textured).toBe(true)
+  })
+
+  it('draws a waxed block exactly as its unwaxed one', () => {
+    expect(faceTilesForEntry('minecraft:waxed_cut_copper').tiles).toEqual(
+      faceTilesForEntry('minecraft:cut_copper').tiles
+    )
+  })
+})

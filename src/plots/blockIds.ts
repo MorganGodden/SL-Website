@@ -53,6 +53,11 @@ export function stripShapeSuffix(baseId: string): string | null {
 export function resolveBlockId(baseId: string, has: (id: string) => boolean): string | null {
   if (has(baseId)) return baseId
 
+  // Wax changes nothing a board can show: `waxed_cut_copper` is `cut_copper`.
+  if (baseId.startsWith('minecraft:waxed_')) {
+    return resolveBlockId(baseId.replace('minecraft:waxed_', 'minecraft:'), has)
+  }
+
   const material = stripShapeSuffix(baseId)
   if (material === null) return null
 
