@@ -1,6 +1,6 @@
 import { DecodeClient } from './decodeClient'
 import type { DecodeSuccess } from './decode.worker'
-import { fetchColumn, fetchPlotIndex, normaliseEtag } from './plotsClient'
+import { FROZEN, fetchColumn, fetchPlotIndex, normaliseEtag } from './plotsClient'
 import type { PlotIndexEntry } from './types'
 
 const DEFAULT_POLL_MS = 3000
@@ -132,6 +132,8 @@ export class PlotBoard {
 
       await this.reconcile(index)
       this.emitStatus('live')
+      // A frozen board never changes, so one good fetch is the last.
+      if (FROZEN) this.stopped = true
     } catch (error) {
       if (this.stopped) return
       this.consecutiveFailures++

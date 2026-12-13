@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchCollection } from '../collectionClient'
+import { fetchCollection, fetchLeaderboard } from '../collectionClient'
 import { getLeaderboard } from '@/data/leaderboardService'
 
 function response(body: unknown, status = 200) {
@@ -17,42 +17,26 @@ describe('Collection Log client', () => {
     vi.unstubAllGlobals()
   })
 
-  it('turns /leaderboard into Season 1 rows, best first, each with the log total', async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      response({
-        formatVersion: 1,
-        total: 1413,
-        players: [
-          { rank: 2, playerUuid: 'b', playerName: 'Second', score: 20, collected: 9 },
-          { rank: 1, playerUuid: 'a', playerName: 'First', score: 40, collected: 12 }
-        ]
-      })
-    )
-
+  it('serves Season 1 from its frozen file: ranked, logged, and nobody on 0 points', async () => {
     const rows = await getLeaderboard('s1')
 
-    expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/\/leaderboard$/)
-    expect(rows).toEqual([
-      {
-        rank: 1,
-        playerUuid: 'a',
-        playerName: 'First',
-        score: 40,
-        collection: { collected: 12, total: 1413 }
-      },
-      {
-        rank: 2,
-        playerUuid: 'b',
-        playerName: 'Second',
-        score: 20,
-        collection: { collected: 9, total: 1413 }
-      }
-    ])
+    expect(fetch).not.toHaveBeenCalled()
+    expect(rows.map((r) => r.rank)).toEqual(rows.map((_, i) => i + 1))
+    expect(rows.every((r) => r.score > 0 && r.collection && r.collection.total > 0)).toBe(true)
+    expect(rows.some((r) => r.playerName === 'RikkunFops')).toBe(false)
   })
 
   it('refuses a format it does not know rather than guessing at it', async () => {
     vi.mocked(fetch).mockResolvedValue(response({ formatVersion: 2, total: 0, players: [] }))
-    await expect(getLeaderboard('s1')).rejects.toThrow('unsupported leaderboard format 2')
+    await expect(fetchLeaderboard()).rejects.toThrow('unsupported leaderboard format 2')
+  })
+
+  it('reads a frozen snapshot file in place of the plugin', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(response({ formatVersion: 1 }))
+    await fetchCollection('00000000-0000-0000-0000-000000000001')
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+      '/data/s1/collection/00000000-0000-0000-0000-000000000001.json'
+    )
   })
 
   it('reads a 404 for a player as nobody the server has seen, and other failures as errors', async () => {

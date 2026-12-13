@@ -10,6 +10,7 @@ vi.mock('../plotsClient', async () => {
     // normaliseEtag stays real: it is the thing under test.
     normaliseEtag: actual.normaliseEtag,
     plotsConfigured: () => true,
+    FROZEN: false,
     fetchPlotIndex: (...args: unknown[]) => fetchPlotIndex(...(args as [])),
     fetchColumn: (...args: unknown[]) => fetchColumn(...args)
   }

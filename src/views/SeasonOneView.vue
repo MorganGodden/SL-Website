@@ -8,6 +8,7 @@ import LiveStatus from '@/components/season1/liveStatus.vue'
 import type { LeaderboardEntry } from '@/common/interfaces'
 import type { BoardStatus } from '@/plots/plotBoard'
 import { webglAvailable } from '@/plots/webglSupport'
+import { FROZEN } from '@/plots/plotsClient'
 
 /**
  * Season 1: the plot visualisation is the page, with the leaderboard floating
@@ -185,7 +186,7 @@ onBeforeUnmount(() => clearInterval(scoresTimer))
       @select="scene?.focusPlayer($event.playerUuid)"
     >
       <template #status>
-        <LiveStatus v-if="boardAvailable" :status="boardStatus" />
+        <LiveStatus v-if="boardAvailable && !FROZEN" :status="boardStatus" />
       </template>
     </LeaderboardOverlay>
 

@@ -39,6 +39,8 @@ export function withinHours(now: Date, hours: SeasonSchedule['hours']): boolean 
  */
 export function admission(now: Date, schedule: SeasonSchedule, preview: boolean): Admission {
   if (!preview && now.getTime() < Date.parse(schedule.startsAt)) return 'pre-season'
+  // After the last day the season is over and its pages read a snapshot, not the server.
+  if (now.getTime() >= Date.parse(`${schedule.lastDay}T00:00:00Z`) + 86_400_000) return 'open'
   return withinHours(now, schedule.hours) ? 'ask-server' : 'open'
 }
 

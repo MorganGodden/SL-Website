@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { admission, countdown, withinHours } from '../gate'
-import type { SeasonSchedule } from '../registry'
+import { getSeason, type SeasonSchedule } from '../registry'
 
 const SCHEDULE: SeasonSchedule = {
   startsAt: '2026-12-04T18:00:00Z',
@@ -43,5 +43,13 @@ describe('season gate', () => {
     expect(countdown((3600 + 5) * 1000)).toBe('1h 00m 05s')
     expect(countdown(59_001)).toBe('1m 00s')
     expect(countdown(-5)).toBe('0m 00s')
+  })
+})
+
+describe('after the season', () => {
+  it('lets everyone in without asking the server, even in opening hours', () => {
+    const schedule = getSeason('s1').schedule!
+    expect(admission(new Date('2026-12-12T20:00:00Z'), schedule, false)).toBe('ask-server')
+    expect(admission(new Date('2026-12-13T20:00:00Z'), schedule, false)).toBe('open')
   })
 })

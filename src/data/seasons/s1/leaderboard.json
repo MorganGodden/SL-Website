@@ -1,0 +1,108 @@
+{
+  "seasonId": "s1",
+  "final": true,
+  "frozenAt": "2026-12-13T09:56:56.224Z",
+  "source": "sl-plugin /leaderboard, /plots and /collection, snapshotted once. Season 1 is finished; do not refetch. RikkunFops (0 points) left out.",
+  "players": [
+    {
+      "rank": 1,
+      "playerUuid": "f791610f-58dd-4c52-abfa-ca8be1e4a711",
+      "playerName": "FrosteAto",
+      "score": 3021,
+      "collection": {
+        "collected": 1296,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 2,
+      "playerUuid": "9c0207b3-9334-4a63-89e6-07f55de82140",
+      "playerName": "Hodgeheg798",
+      "score": 2699,
+      "collection": {
+        "collected": 1241,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 3,
+      "playerUuid": "cfcdd837-6b18-4f45-bc02-97b4ea354bbe",
+      "playerName": "magPlex",
+      "score": 2585,
+      "collection": {
+        "collected": 1222,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 4,
+      "playerUuid": "167eb426-b277-4e43-ac2d-03d239d6a0b0",
+      "playerName": "FlagsAreBad",
+      "score": 2037,
+      "collection": {
+        "collected": 965,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 5,
+      "playerUuid": "721f1922-e6d5-46d2-8a15-7023d5329eb9",
+      "playerName": "ANxtty",
+      "score": 1812,
+      "collection": {
+        "collected": 903,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 6,
+      "playerUuid": "2c70a865-e8f4-4846-b3ec-3289aab45d1e",
+      "playerName": "Dwayney",
+      "score": 1677,
+      "collection": {
+        "collected": 733,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 7,
+      "playerUuid": "04bf0b00-4320-4544-a054-82be131654d2",
+      "playerName": "_bjong",
+      "score": 1357,
+      "collection": {
+        "collected": 666,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 8,
+      "playerUuid": "c7b94855-213a-42fa-9b54-3ebc7fd0b8f3",
+      "playerName": "SquiggleQueen",
+      "score": 728,
+      "collection": {
+        "collected": 382,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 9,
+      "playerUuid": "669ef81b-9643-4e9e-8fad-01f2927c313e",
+      "playerName": "Samboy230",
+      "score": 362,
+      "collection": {
+        "collected": 277,
+        "total": 1335
+      }
+    },
+    {
+      "rank": 10,
+      "playerUuid": "87ac90ea-a32a-44cb-87cf-8928e3f716b0",
+      "playerName": "yrm8",
+      "score": 314,
+      "collection": {
+        "collected": 191,
+        "total": 1335
+      }
+    }
+  ]
+}

@@ -55,7 +55,7 @@ export const SEASONS: readonly SeasonDefinition[] = [
     name: 'Snow Leagues 1',
     shortName: 'SL-1',
     route: '/s1',
-    dataSource: 'live',
+    dataSource: 'frozen',
     features: { leaderboard: true, plots: true },
     schedule: {
       // Saturday 28 November 2026, 19:00 UK time (GMT, so UTC, in November).

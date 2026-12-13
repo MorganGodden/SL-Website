@@ -1,6 +1,15 @@
 import type { PlotIndexEntry, PlotSnapshot } from './types'
+import { getSeason } from '@/seasons/registry'
 
 const BASE_URL = (import.meta.env.VITE_PLOTS_API_URL ?? '').replace(/\/+$/, '')
+
+/** Season 1 is over: its plugin responses are snapshotted under public/data/s1. */
+export const FROZEN = getSeason('s1').dataSource === 'frozen'
+
+/** Where a plugin path is served: the live plugin, or its frozen snapshot file. */
+function url(path: string): string {
+  return FROZEN ? `${import.meta.env.BASE_URL}data/s1${path}.json` : `${BASE_URL}${path}`
+}
 const SECRET = import.meta.env.VITE_PLOTS_SECRET
 
 /**
@@ -24,7 +33,7 @@ function headers(extra?: Record<string, string>): Record<string, string> {
 }
 
 export function plotsConfigured(): boolean {
-  return BASE_URL.length > 0
+  return FROZEN || BASE_URL.length > 0
 }
 
 /** How long `/health` gets to answer before the server counts as down. */
@@ -48,7 +57,7 @@ export async function serverAnswers(): Promise<boolean> {
  * anything else unexpected throws.
  */
 export async function fetchPluginJson<T>(path: string, signal?: AbortSignal): Promise<T | null> {
-  const response = await fetch(`${BASE_URL}${path}`, { headers: headers(), signal })
+  const response = await fetch(url(path), { headers: headers(), signal })
   if (response.status === 404) return null
   if (!response.ok) {
     throw new Error(`GET ${path} failed: ${response.status} ${response.statusText}`)
@@ -58,7 +67,7 @@ export async function fetchPluginJson<T>(path: string, signal?: AbortSignal): Pr
 
 /** `GET /plots` — the change index. One request tells us every plot's etag. */
 export async function fetchPlotIndex(signal?: AbortSignal): Promise<PlotIndexEntry[]> {
-  const response = await fetch(`${BASE_URL}/plots`, { headers: headers(), signal })
+  const response = await fetch(url('/plots'), { headers: headers(), signal })
   if (!response.ok) {
     throw new Error(`GET /plots failed: ${response.status} ${response.statusText}`)
   }
@@ -85,7 +94,7 @@ export async function fetchColumn(
   signal?: AbortSignal
 ): Promise<ColumnResult> {
   const conditional = knownEtag ? { 'If-None-Match': `"${normaliseEtag(knownEtag)}"` } : undefined
-  const response = await fetch(`${BASE_URL}/plots/${uuid}`, {
+  const response = await fetch(url(`/plots/${uuid}`), {
     headers: headers(conditional),
     signal
   })
